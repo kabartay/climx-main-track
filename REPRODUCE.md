@@ -136,3 +136,9 @@ Folds with the chosen settings: SSP1-2.6 0.0149, SSP3-7.0 0.1817, SSP5-8.5 0.219
 - Saving the daily fields (`--save-daily 1`, chunk 27, 871 cells) adds no visible time (175 s for the chunk) and
   writes 491 MB.
 - The index engine runs cells in parallel but each cell sequentially, so results do not depend on the thread count.
+- End to end from a fresh clone (2026-12-08): `THREADS=4 scripts/reproduce.sh s2 2` on a new GitHub clone (steps 1-3
+  run for real; step 4 reused the already extracted full-resolution land files) exited 0 with "submission ok".
+  `models/s2/` (model.json, patterns.npz, templates.npz) is bitwise identical to the `models-s2` release asset, and
+  the submission is bitwise identical to the submitted S2 file. Wall time 4,507 s (training 245 s; inference
+  about 4,210 s with 2 parts of 4 threads on a shared machine at load 12-16); largest resident set of any process
+  15.6 GB (`/usr/bin/time -l`).
