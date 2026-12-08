@@ -32,9 +32,9 @@ Field on 2026-12-08: 374 teams, 1st 0.12458, 2nd to 20th 0.11072 to 0.10683; pub
 | Layered codebase; official metric and index code wired in; scoring of any daily-field dataset; local validation by leaving one training scenario out (lite grid); submission writer and validator | `establish-pipeline` | not yet proposed |
 | Measure the ceiling: score of the "oracle forced mean" on a held-out scenario (indices of the truth smoothed in time are not submittable, but tell how much is predictable) | in `establish-pipeline` | |
 | First emulator: forced mean per cell and day of year from pattern scaling on global-mean temperature (or forcings), plus resampled weather anomalies from training years; mean of indices over N realizations | not yet proposed | |
-| Full resolution: run the chosen emulator on the native grid (Kaggle kernel on the community copy of the HF data, or a VM) | not yet proposed | |
+| Full resolution: run the chosen emulator on the native grid (Kaggle kernel on the community copy of the HF data after a hash check, or a VM). Public notebooks show lite-upscaled entries near -0.46 on the leaderboard, so this is the main path, not a late step | not yet proposed | |
 
-Validation (D1, proposed): train on historical + SSP1-2.6 + SSP5-8.5, validate on SSP3-7.0; and train on
+Validation (D1, proposed; public notebooks report all three leave-one-SSP-out folds and find validation optimistic against the leaderboard, `docs/notebooks/README.md`): train on historical + SSP1-2.6 + SSP5-8.5, validate on SSP3-7.0; and train on
 historical + SSP3-7.0 + SSP5-8.5, validate on SSP1-2.6. SSP2-4.5 lies between SSP1-2.6 and SSP3-7.0 in forcing, so
 the two folds bracket it. Lite grid first (fast); full-grid checks on the chosen candidates only.
 
