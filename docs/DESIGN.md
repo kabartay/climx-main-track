@@ -25,6 +25,25 @@ Field on 2026-12-08: 374 teams, 1st 0.12458, 2nd to 20th 0.11072 to 0.10683; pub
   E[index] without that bias. The host allows exactly this (plain mean over realizations).
 - The forced signal has to be right in level and trend per cell: a climatology level error enters MSE directly.
 
+### Measured on SSP3-7.0 (2026-12-08, `scripts/analysis/ceiling_ssp370.py`, 368 stratified native cells)
+
+In-sample per-cell least-squares fits of each index on the truth (not submittable; a reference for what a smooth
+forced signal can explain):
+
+| Fit | Score | FD | SU | ID | TR | GSL | TXx | TNn | WSDI | CSDI | Rx5day | CDD | CWD | R95p | SDII | R10mm |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| linear in 11-yr smoothed GMST | 0.157 | 0.250 | 0.309 | 0.234 | 0.306 | 0.079 | 0.336 | 0.240 | 0.459 | 0.028 | 0.013 | 0.014 | 0.012 | 0.030 | 0.025 | 0.021 |
+| same + 2100 dummy | 0.214 | 0.293 | 0.346 | 0.278 | 0.423 | 0.635 | 0.341 | 0.246 | 0.467 | 0.029 | 0.020 | 0.021 | 0.019 | 0.036 | 0.033 | 0.028 |
+
+- **The 2100 partial year is a large deterministic signal.** The SSP series end on 2100-12-30 (31,389 days), so
+  the official code computes year 2100 from 364 days: GSL is 364 instead of 365 in every cell with a year-round
+  growing season, which makes those cells valid (variance > 1e-6) and perfectly predictable; counts such as TR and
+  FD drop too. An emulator that produces 364 days for 2100 and uses the exact index definitions gets this for free;
+  any shortcut that predicts annual indices smoothly loses it.
+- Precipitation indices are almost unpredictable from the forced signal (0.01-0.04 even in-sample): the goal there
+  is to avoid negative scores (a noisy or biased prediction), not to win much.
+- Temperature-threshold indices and WSDI carry the score.
+
 ## 3. Plan
 
 | Step | OpenSpec change | Status |
@@ -44,7 +63,7 @@ the two folds bracket it. Lite grid first (fast); full-grid checks on the chosen
 |---|---|---|---|---|
 | D0 | 2026-12-08 | Repository set up like the other Kaggle entries (layers, OpenSpec, docs, gates); Apache-2.0 | Prize eligibility needs MIT or Apache-2.0 and a reproducible package | first commit |
 | D1 | 2026-12-08 | Native data from the official Hugging Face release, reduced on the Mac to tas/tasmax/tasmin/pr on the 27,871 land cells (float32, bit-exact), each file checked against the HF sha256 | Lite upscaled entries score about -0.46 (public notebooks); the Mac cannot hold 200 GB but holds the land cells (about 14 GB per SSP); Kaggle CPU slots were full | `scripts/data/fetch_full.py`, `logs/fetch_full.log` |
-| D2 | 2026-12-08 | Fast exact index engine (`cxe/indices/fast.py`, numba) for all realizations; the hosts' code stays the reference | Official xclim code: about 10 s per 216 cells per realization, about 20 min at native size; fast engine 1.8 s for all 15 indices on 27,871 cells x 31,389 days (4 threads), max difference 0.0 on the lite historical, SSP1-2.6, SSP3-7.0, SSP5-8.5 and on boundary cases. Host ruling: exact re-implementations are allowed; finalists are rescored with the official code | `tests/indices/test_fast_vs_official.py` |
+| D2 | 2026-12-08 | Fast exact index engine (`cxe/indices/fast.py`, numba) for all realizations; the hosts' code stays the reference | Official xclim code: about 10 s per 216 cells per realization, about 20 min at native size; fast engine 1.8 s for all 15 indices on 27,871 cells x 31,389 days (4 threads), max difference 0.0 on the lite historical, SSP1-2.6, SSP3-7.0, SSP5-8.5 and on boundary cases; on 200 native SSP3-7.0 cells 0.0 for 14 indices and 1.1e-5 mm/day for SDII (float32 summation order; `scripts/analysis/fast_vs_official_native.py`). Host ruling: exact re-implementations are allowed; finalists are rescored with the official code | `tests/indices/test_fast_vs_official.py` |
 | D3 | 2026-12-08 | Driver: GHG ERF (fixed AR5 coefficients) and global SO2, tau 8 and 200 years | Leave-one-SSP-out on annual GMST: RMSE 0.17 K on held-out SSP3-7.0 (noise floor 0.144 K around an 11-year mean); tau 8 beat 2 and 4 on every fold; the slow coefficient is near zero (collinear) | `scripts/analysis/driver_screen.py` |
 
 ## 5. Submissions
