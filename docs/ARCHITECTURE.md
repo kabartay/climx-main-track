@@ -40,5 +40,11 @@ Errors: every deliberate error is a subclass of `CxeError` (`cxe/domain/errors.p
 | `adapters/official.py`, `official_indices.py` | Hosts' metric, AR6 mask and index code (reference engine) |
 | `adapters/fast_engine.py` | `IndexEngine` over `indices/fast.py` |
 | `adapters/submission.py` | Build and check submission frames |
+| `adapters/aerosol.py` | AR6-region annual aerosol means from the full-resolution forcings (diagnostics) |
+| `adapters/model_store.py` | Save and load the fitted parameters (`models/<tag>/`) |
+| `adapters/daily_writer.py` | Emulated daily fields to netCDF, one file per realization and chunk |
+| `interfaces/pipeline.py` | Settings, driver fit, predictors and training runs shared by training and inference |
 | `scripts/validate.py` | Leave-one-SSP-out on a stratified native cell sample |
-| `scripts/predict.py` | SSP2-4.5 on all land cells in chunks, then the submission file |
+| `scripts/train.py` | Fit driver, patterns and template draws on all land cells, save `models/<tag>/` |
+| `scripts/predict.py` | SSP2-4.5 from a saved model on all land cells in chunks (optionally saving daily fields), then the submission file |
+| `scripts/reproduce.sh` | Environment, data, training, inference and assembly in one run (`REPRODUCE.md`) |

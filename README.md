@@ -11,7 +11,9 @@ scenario (2015-2100, 192 x 288 grid) well enough that 15 annual extreme indices 
 CSDI, GSL, Rx5day, CDD, CWD, R95p, R10mm, SDII), computed with the hosts' official code, match the model's cell by
 cell over time. Score: region-wise nNSE over AR6 land regions. Final deadline: 2026-12-15.
 
-> **Status (2026-12-08).** Repository set up; data, rules and public notebooks studied. No submission yet.
+> **Status (2026-12-08).** Analog emulator; leave-one-SSP-out mean 0.1386. Submissions and decisions in
+> [docs/DESIGN.md](docs/DESIGN.md). Reproduction (environment, data, training, inference, runtimes):
+> [REPRODUCE.md](REPRODUCE.md).
 
 ## Quick start
 
@@ -20,6 +22,14 @@ uv venv --python 3.12 .venv
 VIRTUAL_ENV=$PWD/.venv uv pip install -r requirements-dev.txt -e .
 kaggle competitions download climx-main-track -p data/raw && (cd data/raw && unzip -q climx-main-track.zip)
 git clone --depth 1 https://github.com/IPL-UV/ClimX.git refs/ClimX   # official metric and index code
+```
+
+## Train and predict
+
+```bash
+scripts/reproduce.sh s2 3                                    # everything, see REPRODUCE.md
+.venv/bin/python -W ignore scripts/train.py --tag s2         # fitted parameters -> models/s2/
+.venv/bin/python -W ignore scripts/predict.py --model s2     # -> submissions/s2.parquet
 ```
 
 ## Code quality
@@ -33,6 +43,7 @@ git clone --depth 1 https://github.com/IPL-UV/ClimX.git refs/ClimX   # official 
 
 ## Documentation
 
+- [REPRODUCE.md](REPRODUCE.md): reproducibility package (commands, hardware, runtimes, method)
 - [docs/COMPETITION.md](docs/COMPETITION.md): task, metric, rules and host rulings
 - [docs/DATA.md](docs/DATA.md): measured data facts
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): layers and where code goes

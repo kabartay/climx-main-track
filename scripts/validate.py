@@ -33,6 +33,7 @@ from cxe.application.emulator import (  # noqa: E402
     VARIABLES,
     EmulatorConfig,
     TrainingRun,
+    choose_member_templates,
     emulate_mean_indices,
     fit_emulator,
 )
@@ -218,11 +219,11 @@ def main() -> None:
     fitted = fit_emulator(runs, config)
     x_t, g_t = predictors(args.hold)
     n_days = store.daily(SSP_STEMS[args.hold], "tas").shape[1]
+    templates = choose_member_templates(fitted, config, g_t, 2015)
     pred = emulate_mean_indices(
         fitted,
-        config,
+        templates,
         x_t,
-        g_t,
         2015,
         n_days,
         engine,

@@ -93,6 +93,10 @@ class FittedEmulator:
     _cache: dict[tuple[int, bytes], Array] = field(default_factory=dict, repr=False)
     _weights: Array = field(default_factory=monthly_to_daily_weights, repr=False)
 
+    def pool_gmst(self) -> Array:
+        """Forced GMST of each template pool entry (K)."""
+        return np.array([self.runs[int(r)].gmst[int(y)] for r, y in zip(self.pool_run, self.pool_year, strict=True)])
+
     def _daily(self, pattern: MonthlyPattern, predictors: Array) -> Array:
         """Daily (cells, 365) values of a monthly pattern for one predictor row, memoised per row.
 
@@ -165,59 +169,109 @@ def fit_emulator(runs: list[TrainingRun], config: EmulatorConfig) -> FittedEmula
                 [monthly_stat(r.fields[var][:, : r.full_years * DAYS_PER_YEAR], "std") for r in fit_runs], axis=1
             )
             log_std[var] = fit_monthly_pattern(np.log(np.maximum(sd, 1e-6)), x)
+    return assemble_emulator(runs, mean, log_std)
+
+
+def assemble_emulator(
+    runs: list[TrainingRun], mean: dict[str, MonthlyPattern], log_std: dict[str, MonthlyPattern]
+) -> FittedEmulator:
+    """Join fitted (or loaded) patterns with the training runs that form the template pool.
+
+    Args:
+        runs: Training runs on the patterns' cells; every complete year of every run is a pool entry.
+        mean: Variable to mean pattern (log mean for pr).
+        log_std: Temperature variable to log-std pattern (empty without std scaling).
+
+    Returns:
+        The emulator.
+
+    Raises:
+        DataError: If a pattern's cell count differs from the runs'.
+    """
+    cells = next(iter(runs[0].fields.values())).shape[0]
+    for name, pat in [*mean.items(), *log_std.items()]:
+        if pat.coef.shape[1] != cells:
+            raise DataError(f"assemble_emulator: pattern {name} has {pat.coef.shape[1]} cells, runs have {cells}")
     pool_run = np.concatenate([np.full(r.full_years, i) for i, r in enumerate(runs)])
     pool_year = np.concatenate([np.arange(r.full_years) for r in runs])
     return FittedEmulator(runs, mean, log_std, pool_run, pool_year)
 
 
+def choose_member_templates(
+    fitted: FittedEmulator, config: EmulatorConfig, target_gmst: Array, start_year: int
+) -> Array:
+    """Template pool entry of every target year and realization, seeded by ``config.seed``.
+
+    The draws depend only on the pool (runs and their forced GMST) and the seed, never on the cells, so every chunk of
+    cells gets the same draws and a realization is one complete set of daily fields.
+
+    Args:
+        fitted: Fitted emulator (its pool).
+        config: Emulator settings (template settings and seed).
+        target_gmst: Forced GMST per target year (K).
+        start_year: First target calendar year.
+
+    Returns:
+        Array (years, members) of pool indices.
+    """
+    runs = fitted.runs
+    pool_gmst = fitted.pool_gmst()
+    pool_cal = np.array(
+        [runs[int(r)].start_year + int(y) for r, y in zip(fitted.pool_run, fitted.pool_year, strict=True)]
+    )
+    pool_ssp = np.array([runs[int(r)].is_ssp for r in fitted.pool_run])
+    rng = np.random.default_rng(config.seed)
+    years = start_year + np.arange(target_gmst.shape[0])
+    out: Array = choose_templates(target_gmst, years, pool_gmst, pool_cal, pool_ssp, config.analog, rng)
+    return out
+
+
 def emulate_mean_indices(
     fitted: FittedEmulator,
-    config: EmulatorConfig,
+    templates: Array,
     target_predictors: Array,
-    target_gmst: Array,
     start_year: int,
     n_days: int,
     engine: IndexEngine,
     progress: Callable[[int], None] | None = None,
+    fields_sink: Callable[[int, dict[str, Array]], None] | None = None,
 ) -> dict[str, Array]:
     """Mean over realizations of the indices of the emulated target scenario.
 
     Args:
         fitted: Fitted emulator.
-        config: Emulator settings.
+        templates: Array (years, members) of pool indices (``choose_member_templates``).
         target_predictors: Array (years, n_predictors) of the target scenario.
-        target_gmst: Forced GMST per target year.
         start_year: First target calendar year.
         n_days: Number of target days.
         engine: Index engine.
         progress: Called with the member number after each member.
+        fields_sink: Called with the member number (from 0) and its daily fields (variable to (cells, days)) before
+            its indices are computed, e.g. to save them.
 
     Returns:
         Index name to array (years, cells), the plain mean over members.
+
+    Raises:
+        DataError: If the templates do not cover the target years.
     """
-    runs = fitted.runs
-    pool_gmst = np.array([runs[int(r)].gmst[int(y)] for r, y in zip(fitted.pool_run, fitted.pool_year, strict=True)])
-    pool_cal = np.array(
-        [runs[int(r)].start_year + int(y) for r, y in zip(fitted.pool_run, fitted.pool_year, strict=True)]
-    )
-    pool_ssp = np.array([runs[int(r)].is_ssp for r in fitted.pool_run])
-    n_years = target_predictors.shape[0]
-    rng = np.random.default_rng(config.seed)
-    templates = choose_templates(
-        target_gmst, start_year + np.arange(n_years), pool_gmst, pool_cal, pool_ssp, config.analog, rng
-    )
-    cells = next(iter(runs[0].fields.values())).shape[0]
+    n_years, members = templates.shape
+    if n_years != target_predictors.shape[0]:
+        raise DataError(f"emulate_mean_indices: {n_years} template rows for {target_predictors.shape[0]} target years")
+    cells = next(iter(fitted.runs[0].fields.values())).shape[0]
     total: dict[str, Array] = {}
-    for k in range(config.analog.members):
+    for k in range(members):
         fields = {v: np.empty((cells, n_days), dtype=np.float32) for v in VARIABLES}
         for i in range(n_years):
             d0 = i * DAYS_PER_YEAR
             d1 = min(n_days, d0 + DAYS_PER_YEAR)
             for v in VARIABLES:
                 fields[v][:, d0:d1] = fitted.target_year_fields(v, target_predictors[i], int(templates[i, k]), d1 - d0)
+        if fields_sink is not None:
+            fields_sink(k, fields)
         idx = engine.compute(fields, start_year)
         for name, arr in idx.items():
             total[name] = total.get(name, 0.0) + arr
         if progress is not None:
             progress(k + 1)
-    return {name: arr / config.analog.members for name, arr in total.items()}
+    return {name: arr / members for name, arr in total.items()}

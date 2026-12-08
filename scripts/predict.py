@@ -1,13 +1,16 @@
-"""Emulate SSP2-4.5 on all land cells and write a submission.
+"""Emulate SSP2-4.5 on all land cells from a saved model and write a submission.
 
 Usage::
 
-    .venv/bin/python scripts/predict.py --members 50 --tag v1 [--engine official|fast] [--chunk 1500]
+    .venv/bin/python scripts/predict.py --model s2 [--part k/n] [--engine fast|official] [--save-daily K]
 
-Same emulator and settings as ``scripts/validate.py``, fitted on the historical run and all three training SSPs.
-Cells are processed in chunks; the template years depend only on the pool and the seed, so every chunk uses the
-same draws (one realization = one complete set of daily fields). Per-chunk index means are saved under
-``runs/predict/<tag>/`` (resumable), then assembled into ``submissions/<tag>.parquet``.
+Loads ``models/<model>/`` (``scripts/train.py``), rebuilds each chunk's emulator from the saved patterns and the
+training daily fields (the template pool), and averages the 15 indices over the saved template draws. The draws are
+the same for every chunk, so one realization is one complete set of daily fields. Per-chunk index means go to
+``runs/predict/<tag>/`` (resumable; run several ``--part`` processes in parallel); when every chunk exists the
+submission is assembled into ``submissions/<tag>.parquet``. ``--save-daily K`` also writes the daily fields of the
+first K realizations to ``<daily-dir>/member_<k>/cells_<first cell>.nc`` (``cxe.adapters.daily_writer``; about
+15 GB per realization).
 """
 
 from __future__ import annotations
@@ -17,34 +20,34 @@ import json
 import sys
 import time
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from cxe.adapters.daily_writer import write_daily_chunk  # noqa: E402
 from cxe.adapters.fast_engine import FastIndexEngine  # noqa: E402
 from cxe.adapters.land_store import LandStore  # noqa: E402
-from cxe.adapters.lite import TRAINING_SSPS, load_driver_inputs  # noqa: E402
+from cxe.adapters.lite import load_driver_inputs  # noqa: E402
+from cxe.adapters.model_store import load_model  # noqa: E402
 from cxe.adapters.official import INDEX_COLUMNS, land_flat_index  # noqa: E402
 from cxe.adapters.official_indices import OfficialIndexEngine  # noqa: E402
 from cxe.adapters.submission import build_submission  # noqa: E402
-from cxe.application.emulator import (  # noqa: E402
-    VARIABLES,
-    EmulatorConfig,
-    IndexEngine,
-    TrainingRun,
-    emulate_mean_indices,
-    fit_emulator,
-)
-from cxe.domain.analog import AnalogConfig  # noqa: E402
-from cxe.domain.driver import fit_driver  # noqa: E402
+from cxe.application.emulator import IndexEngine, assemble_emulator, emulate_mean_indices  # noqa: E402
+from cxe.domain.errors import DataError  # noqa: E402
 from cxe.domain.types import Array  # noqa: E402
-
-HIST_STEM = "hist_train_1932_2014"
-HIST_START = 1932
-TARGET_DAYS = 31389
+from cxe.interfaces.pipeline import (  # noqa: E402
+    HIST_START,
+    HIST_STEM,
+    TARGET,
+    TARGET_DAYS,
+    TARGET_START,
+    Settings,
+    chunks,
+    scenario_predictors,
+    training_runs,
+)
 
 
 def make_engine(kind: str, hist_fields: dict[str, Array]) -> IndexEngine:
@@ -64,80 +67,77 @@ def make_engine(kind: str, hist_fields: dict[str, Array]) -> IndexEngine:
 
 def main() -> None:
     """Run the prediction."""
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--members", type=int, default=50)
-    ap.add_argument("--scale", type=float, default=0.3)
-    ap.add_argument("--same-share", type=float, default=0.6)
-    ap.add_argument("--same-decay", type=float, default=1.5)
-    ap.add_argument("--no-std", action="store_true")
-    ap.add_argument("--so2", action="store_true")
-    ap.add_argument("--tau-fast", type=float, default=8.0)
-    ap.add_argument("--tau-slow", type=float, default=200.0)
-    ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--chunk", type=int, default=1500)
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--model", required=True, help="model name under models/ (scripts/train.py --tag)")
+    ap.add_argument("--tag", help="output name (default: the model name)")
     ap.add_argument("--engine", choices=["official", "fast"], default="fast")
     ap.add_argument("--part", default="0/1", help="k/n: this process handles chunks with index % n == k")
-    ap.add_argument("--tag", required=True)
+    ap.add_argument("--save-daily", type=int, default=0, help="write the daily fields of the first K realizations")
+    ap.add_argument("--daily-dir", type=Path, help="where daily fields go (default runs/daily/<tag>)")
     args = ap.parse_args()
     t0 = time.time()
-    out_dir = ROOT / "runs" / "predict" / args.tag
+    tag = args.tag or args.model
+    model = load_model(ROOT / "models" / args.model)
+    settings = Settings(**model.settings)
+    out_dir = ROOT / "runs" / "predict" / tag
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / f"args_{args.part.replace('/', 'of')}.json").write_text(json.dumps(vars(args), indent=1))
+    (out_dir / f"args_{args.part.replace('/', 'of')}.json").write_text(
+        json.dumps({**vars(args), "daily_dir": str(args.daily_dir), "settings": model.settings}, indent=1)
+    )
+    daily_dir = args.daily_dir or ROOT / "runs" / "daily" / tag
 
     store = LandStore()
     forcing = load_driver_inputs()
-    hist_f = forcing["historical"]
-    runs_in: list[tuple[Any, ...]] = [(hist_f.gmst, hist_f.erf, hist_f.so2, None, None)]
-    runs_in += [(forcing[n].gmst, forcing[n].erf, forcing[n].so2, hist_f.erf, hist_f.so2) for n in TRAINING_SSPS]
-    driver = fit_driver(runs_in, args.tau_fast, args.tau_slow)
-
-    def predictors(name: str) -> tuple[Array, Array]:
-        f = forcing[name]
-        hist = name != "historical"
-        eh, sh = (hist_f.erf, hist_f.so2) if hist else (None, None)
-        g = driver.predict(f.erf, f.so2, eh, sh)
-        cols = [np.ones_like(g), g]
-        if args.so2:
-            cols.append(driver.features(f.erf, f.so2, eh, sh)[:, 3])
-        return np.column_stack(cols), g
-
-    config = EmulatorConfig(
-        AnalogConfig(args.members, args.scale, args.same_share, args.same_decay), not args.no_std, args.seed
-    )
-    x_h, g_h = predictors("historical")
-    offset = HIST_START - hist_f.start_year
-    ssp_pred = {n: predictors(n) for n in TRAINING_SSPS}
-    x_t, g_t = predictors("ssp245")
-    n_cells = land_flat_index().size
+    x_t, _ = scenario_predictors(model.driver, forcing, TARGET, settings)
+    flat = land_flat_index()
+    lat_grid = store.array(HIST_STEM, "lat")
+    lon_grid = store.array(HIST_STEM, "lon")
     part_k, part_n = (int(v) for v in args.part.split("/"))
-    for ci, c0 in enumerate(range(0, n_cells, args.chunk)):
-        if ci % part_n != part_k:
-            continue
-        c1 = min(n_cells, c0 + args.chunk)
+    all_chunks = chunks(flat.size, settings.chunk)
+    for ci, (c0, c1) in enumerate(all_chunks):
         path = out_dir / f"chunk_{c0:05d}.npz"
-        if path.exists():
+        if ci % part_n != part_k or path.exists():
             continue
+        runs = training_runs(store, model.driver, forcing, settings, c0, c1)
+        fitted = assemble_emulator(runs, *model.patterns_for(c0, c1))
+        if not (
+            np.array_equal(fitted.pool_run, model.pool_run)
+            and np.array_equal(fitted.pool_year, model.pool_year)
+            and np.array_equal(fitted.pool_gmst(), model.pool_gmst)
+        ):
+            raise DataError(f"predict: template pool of cells {c0}-{c1} differs from the one saved in the model")
+        cell_index = flat[c0:c1]
+        lat = lat_grid[cell_index // lon_grid.size]
+        lon = lon_grid[cell_index % lon_grid.size]
 
-        def load(stem: str, a: int = c0, b: int = c1) -> dict[str, Array]:
-            return {v: np.ascontiguousarray(store.daily(stem, v)[a:b]) for v in VARIABLES}
+        def sink(
+            k: int, fields: dict[str, Array], a: int = c0, ci_: Array = cell_index, la: Array = lat, lo: Array = lon
+        ) -> None:
+            if k < args.save_daily:
+                write_daily_chunk(
+                    daily_dir / f"member_{k:03d}" / f"cells_{a:05d}.nc", fields, la, lo, ci_, TARGET_START
+                )
 
-        hist_fields = load(HIST_STEM)
-        runs = [TrainingRun("historical", HIST_START, hist_fields, x_h[offset:], g_h[offset:], False)]
-        runs += [TrainingRun(n, 2015, load(f"train_{n}"), *ssp_pred[n], True) for n in TRAINING_SSPS]
-        fitted = fit_emulator(runs, config)
-        pred = emulate_mean_indices(fitted, config, x_t, g_t, 2015, TARGET_DAYS, make_engine(args.engine, hist_fields))
+        pred = emulate_mean_indices(
+            fitted,
+            model.templates,
+            x_t,
+            TARGET_START,
+            TARGET_DAYS,
+            make_engine(args.engine, runs[0].fields),
+            fields_sink=sink if args.save_daily else None,
+        )
         np.savez(path, **pred)
         print(f"cells {c0}-{c1} done at {time.time() - t0:.0f} s", flush=True)
 
-    expected = len(range(0, n_cells, args.chunk))
     paths = sorted(out_dir.glob("chunk_*.npz"))
-    if len(paths) < expected:
-        print(f"{len(paths)} of {expected} chunks present; assemble after all parts finish")
+    if len(paths) < len(all_chunks):
+        print(f"{len(paths)} of {len(all_chunks)} chunks present; assemble after all parts finish")
         return
     parts = [dict(np.load(p)) for p in paths]
     land_pred = {name: np.concatenate([p[name] for p in parts], axis=1) for name in INDEX_COLUMNS}
     frame = build_submission(land_pred)
-    sub = ROOT / "submissions" / f"{args.tag}.parquet"
+    sub = ROOT / "submissions" / f"{tag}.parquet"
     sub.parent.mkdir(parents=True, exist_ok=True)
     frame.to_parquet(sub, index=False)
     print(f"wrote {sub} ({time.time() - t0:.0f} s)")

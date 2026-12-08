@@ -20,3 +20,4 @@ __pycache__/
 .claude/
 *.egg-info/
 .env
+/models

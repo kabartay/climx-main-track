@@ -36,7 +36,7 @@ warn_unreachable = true
 exclude = ["scripts/analysis/"]
 
 [[tool.mypy.overrides]]
-module = ["h5py.*", "rnNSE", "xarray.*", "xclim.*", "netCDF4.*", "pyarrow.*", "scipy.*", "sklearn.*", "cftime.*"]
+module = ["h5py.*", "h5netcdf.*", "rnNSE", "xarray.*", "xclim.*", "netCDF4.*", "pyarrow.*", "scipy.*", "sklearn.*", "cftime.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

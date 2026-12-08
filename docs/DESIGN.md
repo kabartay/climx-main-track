@@ -77,7 +77,7 @@ the two folds bracket it. Lite grid first (fast); full-grid checks on the chosen
 | # | Date | Candidate | Local validation | Public LB |
 |---|---|---|---|---|
 | S1 | 2026-12-08 | Hosts' climatology example (`sample_submission.parquet`), submission 59541363 | none | -0.56537 |
-| S2 | 2026-12-09 (staged; `scripts/submit_at.sh` sends it after 00:05 UTC) | Analog emulator D7: 256 members, scale 0.6 K, same-year share 0.6 / decay 1.5 y, std scaling, tau 8/200 y; `scripts/predict.py --members 256 --scale 0.6 --chunk 1000 --tag s2_m256_sc06` (3 parts, ~2,600 s each) | 0.1386 (126 0.0149 / 370 0.1817 / 585 0.2191) | pending |
+| S2 | 2026-12-09 (staged; `scripts/submit_at.sh` sends it after 00:05 UTC) | Analog emulator D7: 256 members, scale 0.6 K, same-year share 0.6 / decay 1.5 y, std scaling, tau 8/200 y; `scripts/predict.py --members 256 --scale 0.6 --chunk 1000 --tag s2_m256_sc06` (3 parts, ~2,600 s each; pre-package command at a4f5f5e, packaged equivalent `scripts/train.py --tag s2` + `scripts/predict.py --model s2`, chunks identical) | 0.1386 (126 0.0149 / 370 0.1817 / 585 0.2191) | pending |
 
 The hosts' published score of their climatology model on SSP2-4.5 is -0.565348 (`refs/ClimX/results_full/climatology_results.md`),
 equal to S1's public score to four decimals: the public leaderboard appears to be scored on (nearly) all of the test

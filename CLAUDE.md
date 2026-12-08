@@ -42,6 +42,8 @@ Personal Kaggle entry (not Finkele work). Repository, docs and chat are in Engli
 - Deliberate errors raise a subclass of `CxeError` (`cxe/domain/errors.py`) whose message names the offending
   file, variable or index; never `except Exception` without re-raising.
 - An emulator variant is a new registry key, never an edit of a key that already has runs.
+- Packaged pipeline: `scripts/train.py --tag <t>` saves `models/<t>/`, `scripts/predict.py --model <t>` uses it,
+  `scripts/reproduce.sh` runs everything. Keep `REPRODUCE.md` current (settings evidence, runtimes, final submission).
 - Run tools with `.venv/bin/python` (Python 3.12; xclim 0.59.1 and xarray 2024.07.0 pinned to the hosts'
   `environment.yml`).
 
