@@ -48,3 +48,8 @@ the two folds bracket it. Lite grid first (fast); full-grid checks on the chosen
 
 | # | Date | Candidate | Local validation | Public LB |
 |---|---|---|---|---|
+| S1 | 2026-12-08 | Hosts' climatology example (`sample_submission.parquet`), submission 59541363 | none | -0.56537 |
+
+The hosts' published score of their climatology model on SSP2-4.5 is -0.565348 (`refs/ClimX/results_full/climatology_results.md`),
+equal to S1's public score to four decimals: the public leaderboard appears to be scored on (nearly) all of the test
+data, so public scores are close to final ones.

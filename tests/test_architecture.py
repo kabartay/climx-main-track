@@ -9,12 +9,14 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1] / "cxe"
 ALLOWED = {
     "domain": {"domain"},
+    "indices": {"domain", "indices"},
     "application": {"domain", "application"},
-    "adapters": {"domain", "application", "adapters"},
-    "interfaces": {"domain", "application", "adapters", "interfaces"},
+    "adapters": {"domain", "application", "indices", "adapters"},
+    "interfaces": {"domain", "application", "indices", "adapters", "interfaces"},
 }
 THIRD_PARTY = {
     "domain": {"numpy"},
+    "indices": {"numpy", "numba"},
     "application": {"numpy"},
 }
 STDLIB = set(sys.stdlib_module_names)
