@@ -42,7 +42,10 @@ the two folds bracket it. Lite grid first (fast); full-grid checks on the chosen
 
 | ID | Date | Decision | Why | Evidence |
 |---|---|---|---|---|
-| D0 | 2026-12-08 | Repository set up like the other Kaggle entries (layers, OpenSpec, docs, gates); Apache-2.0 | Prize eligibility needs MIT or Apache-2.0 and a reproducible package | this commit |
+| D0 | 2026-12-08 | Repository set up like the other Kaggle entries (layers, OpenSpec, docs, gates); Apache-2.0 | Prize eligibility needs MIT or Apache-2.0 and a reproducible package | first commit |
+| D1 | 2026-12-08 | Native data from the official Hugging Face release, reduced on the Mac to tas/tasmax/tasmin/pr on the 27,871 land cells (float32, bit-exact), each file checked against the HF sha256 | Lite upscaled entries score about -0.46 (public notebooks); the Mac cannot hold 200 GB but holds the land cells (about 14 GB per SSP); Kaggle CPU slots were full | `scripts/data/fetch_full.py`, `logs/fetch_full.log` |
+| D2 | 2026-12-08 | Fast exact index engine (`cxe/indices/fast.py`, numba) for all realizations; the hosts' code stays the reference | Official xclim code: about 10 s per 216 cells per realization, about 20 min at native size; fast engine 1.8 s for all 15 indices on 27,871 cells x 31,389 days (4 threads), max difference 0.0 on the lite historical, SSP1-2.6, SSP3-7.0, SSP5-8.5 and on boundary cases. Host ruling: exact re-implementations are allowed; finalists are rescored with the official code | `tests/indices/test_fast_vs_official.py` |
+| D3 | 2026-12-08 | Driver: GHG ERF (fixed AR5 coefficients) and global SO2, tau 8 and 200 years | Leave-one-SSP-out on annual GMST: RMSE 0.17 K on held-out SSP3-7.0 (noise floor 0.144 K around an 11-year mean); tau 8 beat 2 and 4 on every fold; the slow coefficient is near zero (collinear) | `scripts/analysis/driver_screen.py` |
 
 ## 5. Submissions
 
