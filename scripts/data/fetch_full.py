@@ -6,6 +6,7 @@ forcings). The next file downloads while the current one is extracted. Already e
 
 from __future__ import annotations
 
+import argparse
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -16,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 
 from cxe.adapters.full_release import download, extract, read_manifest  # noqa: E402
 from cxe.adapters.official import land_flat_index  # noqa: E402
+from cxe.domain.errors import DataError  # noqa: E402
 
 ORDER = (
     "hist_train_1932_2014",
@@ -35,15 +37,22 @@ def main(stems: list[str]) -> None:
 
     Args:
         stems: Release file stems; empty means ``ORDER``.
+
+    Raises:
+        DataError: If a stem is not in the release manifest ``refs/hf_full_sha256.txt``.
     """
     manifest = read_manifest(ROOT / "refs" / "hf_full_sha256.txt")
+    unknown = [s for s in stems if s not in manifest]
+    if unknown:
+        raise DataError(f"refs/hf_full_sha256.txt has no stem {unknown}; known: {sorted(manifest)}")
     todo = [s for s in (stems or list(ORDER)) if not (OUT / f"{s}.json").exists()]
     land = land_flat_index()
     with ThreadPoolExecutor(max_workers=1) as pool:
         pending = pool.submit(download, manifest[todo[0]], RAW / manifest[todo[0]].name) if todo else None
         for i, stem in enumerate(todo):
             t0 = time.time()
-            assert pending is not None
+            if pending is None:
+                raise DataError(f"fetch_full: no download scheduled for {stem}")
             pending.result()
             print(f"{stem}: downloaded and verified ({time.time() - t0:.0f} s wait)", flush=True)
             nxt = todo[i + 1] if i + 1 < len(todo) else None
@@ -55,4 +64,6 @@ def main(stems: list[str]) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    ap = argparse.ArgumentParser(description="Fetch full-resolution release files and keep their land cells.")
+    ap.add_argument("stems", nargs="*", help=f"release file stems (default, in order: {' '.join(ORDER)})")
+    main(ap.parse_args().stems)

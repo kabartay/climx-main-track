@@ -71,7 +71,7 @@ def main() -> None:
     ap.add_argument("--model", required=True, help="model name under models/ (scripts/train.py --tag)")
     ap.add_argument("--tag", help="output name (default: the model name)")
     ap.add_argument("--engine", choices=["official", "fast"], default="fast")
-    ap.add_argument("--part", default="0/1", help="k/n: this process handles chunks with index % n == k")
+    ap.add_argument("--part", default="0/1", help="k/n: this process handles chunks with index %% n == k")
     ap.add_argument("--save-daily", type=int, default=0, help="write the daily fields of the first K realizations")
     ap.add_argument("--daily-dir", type=Path, help="where daily fields go (default runs/daily/<tag>)")
     args = ap.parse_args()
