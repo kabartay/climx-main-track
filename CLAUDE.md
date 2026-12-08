@@ -71,6 +71,10 @@ Personal Kaggle entry (not Finkele work). Repository, docs and chat are in Engli
 ## Git
 
 - Author `mukharbek.organokov@gmail.com`. No Claude or AI attribution trailers.
-- Remote github.com/kabartay/climx-main-track is PRIVATE until the competition ends. Licence Apache-2.0 (the rules
+- Remote github.com/kabartay/climx-main-track is PRIVATE until the competition ends: before the deadline, public code
+  sharing is only allowed on Kaggle's forum or notebooks (foundational rules 3b). Owner 2026-12-08: after the
+  deadline, make the repo public (with the fitted-parameter releases, e.g. `package-s2`) if the final rank is top 30
+  or better, not only top 6. Fitted parameters are release assets, never tracked files; the competition data and
+  emulated daily fields are never published. Licence Apache-2.0 (the rules
   require MIT or Apache-2.0 for prize eligibility). Before it goes public or is shared with the host, check that
   nothing derived from the competition data is tracked.

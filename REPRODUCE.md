@@ -76,8 +76,10 @@ these daily fields.
 
 `models/<tag>/` holds `model.json` (settings, seed, driver timescales and coefficients), `patterns.npz` (per-cell
 monthly pattern coefficients) and `templates.npz` (the template draws and the pool they index). They are not tracked
-in git because they are derived from the competition data; at hand-over they are attached to the shared private
-repository as a release asset. Step 5 regenerates them in
+in git because they are derived from the competition data; they are attached to the release
+[`package-s2`](https://github.com/kabartay/climx-main-track/releases/tag/package-s2) as `models-s2.tar.gz`
+(35.7 MB, sha256 `6d0831493a8e84a081ca8dd87ed580a17cba1178f04e5c097b840051cc08587d`; unpack with
+`tar -C models -xzf models-s2.tar.gz`). Step 5 regenerates them in
 about 4 minutes. Inference also needs the training daily fields (step 4), because the emulator resamples their
 weather (see Method).
 
