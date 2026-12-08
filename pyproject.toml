@@ -32,9 +32,11 @@ convention = "google"
 python_version = "3.12"
 strict = true
 warn_unreachable = true
+# One-off analysis probes (scripts/analysis) import the hosts' untyped code; they are linted, not type-checked.
+exclude = ["scripts/analysis/"]
 
 [[tool.mypy.overrides]]
-module = ["xarray.*", "xclim.*", "netCDF4.*", "pyarrow.*", "scipy.*", "sklearn.*", "cftime.*"]
+module = ["h5py.*", "rnNSE", "xarray.*", "xclim.*", "netCDF4.*", "pyarrow.*", "scipy.*", "sklearn.*", "cftime.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

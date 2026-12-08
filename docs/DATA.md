@@ -29,11 +29,20 @@ historical 31.58 + 31.94 GB, each SSP 33.1 GB, test forcings 1.38 GB; about 202 
 - Global forcings yearly (`CO2_LBC, N2O_LBC, CH4_LBC, CFC11eq_LBC, CF2CL2_LBC`); aerosols monthly per cell
   (`BC_AX, BC_N, SO2, SO4_PR, OM_NI`).
 
-## Sample submission (MEASURED, column means)
+## Official indices and the sample file (MEASURED, `scripts/analysis/official_indices_lite_probe.py`)
 
-Index units follow the official code on raw model units: TXx and TNn in K (means 287.3 and 268.8); R95p in
-kg m-2 s-1 summed (mean 6.6e-7); counts in days per year. These scales are what the official code produces and
-are scored as such; never rescale an index map.
+The official functions (`SELECTED_INDICES`, historical 1932-2014 as the percentile base, `format_indices` for the
+monthly TXx, TNn, Rx5day) run on the lite SSP1-2.6 file in about 10 s for 216 cells and return 86 years per index.
+Units: TXx and TNn in K, Rx5day and R95p in mm (pr converted from kg m-2 s-1 by the code), SDII in mm/day, counts
+in days. Lite SSP1-2.6 means: TXx 290.3, TNn 265.5, WSDI 95.0, CDD 40.5, Rx5day 38.0, R95p 162.4, SDII 3.28,
+R10mm 11.0.
+
+The sample submission is NOT a climatology of indices: its precipitation columns (R95p mean 6.6e-7, Rx5day 8.66,
+R10mm 0.39, CDD 241) and WSDI (6.8) fit indices computed from a smooth daily climatology (the hosts' climatology
+model), where extremes and spells are missing. Do not read units or ranges from it.
+
+Requires numpy 2.1.1 and pandas 2.2.3 (the hosts' pins): with pandas 3, xclim's `percentile_doy` fails on Arrow
+strings.
 
 ## To measure
 

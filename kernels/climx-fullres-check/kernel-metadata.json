@@ -1,0 +1,14 @@
+{
+  "id": "muhakabartay/climx-fullres-check",
+  "title": "climx-fullres-check",
+  "code_file": "check.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "dataset_sources": ["dtdoww/climx-full-resolution-data"],
+  "competition_sources": ["climx-main-track"],
+  "kernel_sources": []
+}
