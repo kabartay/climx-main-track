@@ -14,7 +14,7 @@ For a set of cells:
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 import numpy as np
@@ -48,6 +48,7 @@ class TrainingRun:
         predictors: Array (years, n_predictors) with an intercept column first.
         gmst: Forced GMST per year (K), used for template choice.
         is_ssp: True for scenario runs (same-year members).
+        in_fit: Whether the run's years enter the pattern fit (all runs stay in the template pool).
     """
 
     name: str
@@ -56,6 +57,7 @@ class TrainingRun:
     predictors: Array
     gmst: Array
     is_ssp: bool
+    in_fit: bool = True
 
     @property
     def full_years(self) -> int:
@@ -88,12 +90,21 @@ class FittedEmulator:
     log_std: dict[str, MonthlyPattern]
     pool_run: Array
     pool_year: Array
+    _cache: dict[tuple[int, bytes], Array] = field(default_factory=dict, repr=False)
+    _weights: Array = field(default_factory=monthly_to_daily_weights, repr=False)
 
     def _daily(self, pattern: MonthlyPattern, predictors: Array) -> Array:
-        weights = monthly_to_daily_weights()
-        monthly = pattern.evaluate(predictors[None, :])[:, 0, :]  # (cells, 12)
-        out: Array = monthly @ weights.T  # (cells, 365)
-        return out
+        """Daily (cells, 365) values of a monthly pattern for one predictor row, memoised per row.
+
+        The same template and target years recur across members, so each row is evaluated once.
+        """
+        key = (id(pattern), predictors.tobytes())
+        cached = self._cache.get(key)
+        if cached is None:
+            monthly = pattern.evaluate(predictors[None, :])[:, 0, :]  # (cells, 12)
+            cached = monthly @ self._weights.T  # (cells, 365)
+            self._cache[key] = cached
+        return cached
 
     def target_year_fields(self, var: str, predictors: Array, pool_index: int, n_days: int) -> Array:
         """Daily values of one variable for one target year from one template year.
@@ -139,18 +150,19 @@ def fit_emulator(runs: list[TrainingRun], config: EmulatorConfig) -> FittedEmula
     """
     if not runs or all(r.full_years == 0 for r in runs):
         raise DataError("fit_emulator: no complete training year")
-    x = np.concatenate([r.predictors[: r.full_years] for r in runs])
+    fit_runs = [r for r in runs if r.in_fit]
+    x = np.concatenate([r.predictors[: r.full_years] for r in fit_runs])
     mean: dict[str, MonthlyPattern] = {}
     log_std: dict[str, MonthlyPattern] = {}
     for var in VARIABLES:
         stat_kind = "logmean" if var == "pr" else "mean"
         stats = np.concatenate(
-            [monthly_stat(r.fields[var][:, : r.full_years * DAYS_PER_YEAR], stat_kind) for r in runs], axis=1
+            [monthly_stat(r.fields[var][:, : r.full_years * DAYS_PER_YEAR], stat_kind) for r in fit_runs], axis=1
         )
         mean[var] = fit_monthly_pattern(stats, x)
         if var in TEMPERATURES and config.std_scaling:
             sd = np.concatenate(
-                [monthly_stat(r.fields[var][:, : r.full_years * DAYS_PER_YEAR], "std") for r in runs], axis=1
+                [monthly_stat(r.fields[var][:, : r.full_years * DAYS_PER_YEAR], "std") for r in fit_runs], axis=1
             )
             log_std[var] = fit_monthly_pattern(np.log(np.maximum(sd, 1e-6)), x)
     pool_run = np.concatenate([np.full(r.full_years, i) for i, r in enumerate(runs)])

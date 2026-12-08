@@ -23,6 +23,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from cxe.adapters.aerosol import regional_annual  # noqa: E402
 from cxe.adapters.fast_engine import FastIndexEngine  # noqa: E402
 from cxe.adapters.land_store import LandStore  # noqa: E402
 from cxe.adapters.lite import load_driver_inputs  # noqa: E402
@@ -36,7 +37,7 @@ from cxe.application.emulator import (  # noqa: E402
     fit_emulator,
 )
 from cxe.domain.analog import AnalogConfig  # noqa: E402
-from cxe.domain.driver import fit_driver  # noqa: E402
+from cxe.domain.driver import exp_filter, fit_driver  # noqa: E402
 from cxe.domain.metric import score_indices  # noqa: E402
 from cxe.domain.types import Array  # noqa: E402
 
@@ -84,6 +85,17 @@ def main() -> None:
     ap.add_argument("--tau-slow", type=float, default=200.0)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--engine", choices=["official", "fast"], default="fast")
+    ap.add_argument("--train", nargs="*", help="training SSPs (default: the two not held out)")
+    ap.add_argument(
+        "--driver-all", action="store_true", help="DIAGNOSTIC ONLY: fit the driver on all runs incl. the held-out GMST"
+    )
+    ap.add_argument("--quad", action="store_true", help="add GMST squared to the pattern predictors")
+    ap.add_argument("--fit-ssp-only", action="store_true", help="fit patterns on SSP years only")
+    ap.add_argument(
+        "--aer-region", default="", help="add the filtered AR6-region mean of this aerosol (e.g. SO2) per cell"
+    )
+    ap.add_argument("--aer-tau", type=float, default=8.0)
+    ap.add_argument("--hist-early", action="store_true", help="add historical 1850-1931 to the fit and the pool")
     ap.add_argument("--tag", required=True)
     args = ap.parse_args()
     t0 = time.time()
@@ -92,7 +104,7 @@ def main() -> None:
     cells, regions, lat_deg = sample_cells(args.per_region, seed=12345)
     forcing = load_driver_inputs()
     hist_f = forcing["historical"]
-    train_names = [n for n in SSP_STEMS if n != args.hold]
+    train_names = args.train if args.train else [n for n in SSP_STEMS if n != args.hold]
 
     def runs_for(names: list[str]) -> list[tuple[Any, ...]]:
         out: list[tuple[Any, ...]] = [(hist_f.gmst, hist_f.erf, hist_f.so2, None, None)]
@@ -101,17 +113,45 @@ def main() -> None:
             out.append((f.gmst, f.erf, f.so2, hist_f.erf, hist_f.so2))
         return out
 
-    driver = fit_driver(runs_for(train_names), args.tau_fast, args.tau_slow)
+    driver_names = list(SSP_STEMS) if args.driver_all else train_names
+    driver = fit_driver(runs_for(driver_names), args.tau_fast, args.tau_slow)
 
     def predictors(name: str) -> tuple[Array, Array]:
         f = forcing[name]
         hist = name != "historical"
         g = driver.predict(f.erf, f.so2, hist_f.erf if hist else None, hist_f.so2 if hist else None)
         cols = [np.ones_like(g), g]
+        if args.quad:
+            cols.append((g - 287.0) ** 2)
         if args.so2:
             feats = driver.features(f.erf, f.so2, hist_f.erf if hist else None, hist_f.so2 if hist else None)
             cols.append(feats[:, 3])
-        return np.column_stack(cols), g
+        x = np.column_stack(cols)
+        if args.aer_region:
+            x = np.concatenate([np.repeat(x[:, None, :], len(cells), axis=1), regional_term(name)[:, :, None]], axis=2)
+        return x, g
+
+    aer_cache: dict[str, Array] = {}
+
+    def regional_term(name: str) -> Array:
+        """Filtered regional aerosol of each sampled cell's region, per year: (years, cells)."""
+        if not aer_cache:
+            h, codes = regional_annual("historical", args.aer_region)
+            aer_cache["_scale"] = np.array(h.max())
+            aer_cache["_col"] = np.searchsorted(codes, regions)
+            aer_cache["historical"] = h / aer_cache["_scale"]
+        if name not in aer_cache:
+            aer_cache[name] = regional_annual(name, args.aer_region)[0] / aer_cache["_scale"]
+        series = aer_cache[name]
+        hist = aer_cache["historical"] if name != "historical" else None
+        filt = np.column_stack(
+            [
+                exp_filter(series[:, j], args.aer_tau, None if hist is None else hist[:, j])
+                for j in range(series.shape[1])
+            ]
+        )
+        out: Array = filt[:, aer_cache["_col"]]
+        return out
 
     def load(stem: str) -> dict[str, Array]:
         return {v: np.ascontiguousarray(store.daily(stem, v)[cells]) for v in VARIABLES}
@@ -119,7 +159,13 @@ def main() -> None:
     x_h, g_h = predictors("historical")
     offset = HIST_START - hist_f.start_year
     hist_fields = load(HIST_STEM)
-    runs = [TrainingRun("historical", HIST_START, hist_fields, x_h[offset:], g_h[offset:], False)]
+    runs = [
+        TrainingRun("historical", HIST_START, hist_fields, x_h[offset:], g_h[offset:], False, not args.fit_ssp_only)
+    ]
+    if args.hist_early:
+        runs.append(
+            TrainingRun("historical_early", 1850, load("hist_train_1850_1931"), x_h[:offset], g_h[:offset], False)
+        )
     for n in train_names:
         x, g = predictors(n)
         runs.append(TrainingRun(n, 2015, load(SSP_STEMS[n]), x, g, True))
@@ -160,6 +206,7 @@ def main() -> None:
     path = ROOT / "runs" / "validate" / f"{args.tag}__{args.hold}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, indent=1))
+    np.savez(path.with_suffix(".npz"), **pred)
     print(json.dumps(scores, indent=1))
 
 

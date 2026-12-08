@@ -39,3 +39,13 @@ def test_daily_weights_reproduce_constant_and_mid_month():
     daily = w @ monthly
     assert daily[15] == 0.0  # 16 January is January's centre
     np.testing.assert_allclose(w.sum(axis=1), 1.0)
+
+
+def test_cellwise_fit_matches_shared_fit_when_designs_equal():
+    rng = np.random.default_rng(2)
+    stat = rng.normal(size=(4, 30, 12))
+    x = np.column_stack([np.ones(30), rng.normal(size=30), rng.normal(size=30)])
+    shared = fit_monthly_pattern(stat, x)
+    cellwise = fit_monthly_pattern(stat, np.repeat(x[:, None, :], 4, axis=1))
+    np.testing.assert_allclose(cellwise.coef, shared.coef, atol=1e-10)
+    np.testing.assert_allclose(cellwise.evaluate(np.repeat(x[:, None, :], 4, axis=1)), shared.evaluate(x), atol=1e-10)

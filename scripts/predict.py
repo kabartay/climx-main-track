@@ -76,12 +76,13 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--chunk", type=int, default=1500)
     ap.add_argument("--engine", choices=["official", "fast"], default="fast")
+    ap.add_argument("--part", default="0/1", help="k/n: this process handles chunks with index % n == k")
     ap.add_argument("--tag", required=True)
     args = ap.parse_args()
     t0 = time.time()
     out_dir = ROOT / "runs" / "predict" / args.tag
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "args.json").write_text(json.dumps(vars(args), indent=1))
+    (out_dir / f"args_{args.part.replace('/', 'of')}.json").write_text(json.dumps(vars(args), indent=1))
 
     store = LandStore()
     forcing = load_driver_inputs()
@@ -108,7 +109,10 @@ def main() -> None:
     ssp_pred = {n: predictors(n) for n in TRAINING_SSPS}
     x_t, g_t = predictors("ssp245")
     n_cells = land_flat_index().size
-    for c0 in range(0, n_cells, args.chunk):
+    part_k, part_n = (int(v) for v in args.part.split("/"))
+    for ci, c0 in enumerate(range(0, n_cells, args.chunk)):
+        if ci % part_n != part_k:
+            continue
         c1 = min(n_cells, c0 + args.chunk)
         path = out_dir / f"chunk_{c0:05d}.npz"
         if path.exists():
@@ -125,7 +129,12 @@ def main() -> None:
         np.savez(path, **pred)
         print(f"cells {c0}-{c1} done at {time.time() - t0:.0f} s", flush=True)
 
-    parts = [dict(np.load(p)) for p in sorted(out_dir.glob("chunk_*.npz"))]
+    expected = len(range(0, n_cells, args.chunk))
+    paths = sorted(out_dir.glob("chunk_*.npz"))
+    if len(paths) < expected:
+        print(f"{len(paths)} of {expected} chunks present; assemble after all parts finish")
+        return
+    parts = [dict(np.load(p)) for p in paths]
     land_pred = {name: np.concatenate([p[name] for p in parts], axis=1) for name in INDEX_COLUMNS}
     frame = build_submission(land_pred)
     sub = ROOT / "submissions" / f"{args.tag}.parquet"

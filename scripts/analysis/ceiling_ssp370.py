@@ -26,9 +26,11 @@ truth = FastIndexEngine(hist, 1932).compute(ssp, 2015)
 g = load_driver_inputs()["ssp370"].gmst
 smooth = np.convolve(np.pad(g, 5, mode="edge"), np.ones(11) / 11, mode="valid")
 last = (np.arange(86) == 85).astype(float)
-for label, x in (("linear in smoothed GMST", np.column_stack([np.ones(86), smooth])),
-                 ("linear in GMST + 2100 dummy", np.column_stack([np.ones(86), smooth, last])),
-                 ("quadratic in year", np.column_stack([np.ones(86), np.arange(86), np.arange(86) ** 2]))):
+for label, x in (
+    ("linear in smoothed GMST", np.column_stack([np.ones(86), smooth])),
+    ("linear in GMST + 2100 dummy", np.column_stack([np.ones(86), smooth, last])),
+    ("quadratic in year", np.column_stack([np.ones(86), np.arange(86), np.arange(86) ** 2])),
+):
     pred = {}
     for k, y in truth.items():
         coef, *_ = np.linalg.lstsq(x, y, rcond=None)

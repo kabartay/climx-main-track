@@ -62,11 +62,14 @@ class MonthlyPattern:
         """Statistic for given predictor rows.
 
         Args:
-            predictors: Array (n, n_predictors), e.g. one row per year.
+            predictors: Array (n, n_predictors) shared by all cells, or (n, cells, n_predictors) per cell.
 
         Returns:
             Array (cells, n, 12).
         """
+        if predictors.ndim == 3:
+            per_cell: Array = np.einsum("ncp,pcm->cnm", predictors, self.coef)
+            return per_cell
         out: Array = np.einsum("np,pcm->cnm", predictors, self.coef)
         return out
 
@@ -86,6 +89,8 @@ def fit_monthly_pattern(stat: Array, predictors: Array, ridge: float = 0.0) -> M
         DataError: If the row counts differ.
     """
     _, n_obs, _ = stat.shape
+    if predictors.ndim == 3:
+        return _fit_cellwise(stat, predictors, ridge)
     if predictors.shape[0] != n_obs:
         raise DataError(f"fit_monthly_pattern: {n_obs} statistic rows but {predictors.shape[0]} predictor rows")
     gram = predictors.T @ predictors
@@ -94,3 +99,27 @@ def fit_monthly_pattern(stat: Array, predictors: Array, ridge: float = 0.0) -> M
     solve = np.linalg.solve(gram + penalty, predictors.T)  # (p, n_obs)
     coef = np.einsum("pn,cnm->pcm", solve, stat)
     return MonthlyPattern(coef)
+
+
+def _fit_cellwise(stat: Array, predictors: Array, ridge: float) -> MonthlyPattern:
+    """Least squares per cell and month when every cell has its own design matrix.
+
+    Args:
+        stat: Array (cells, n_obs, 12).
+        predictors: Array (n_obs, cells, n_predictors), intercept first.
+        ridge: Ridge penalty on non-intercept coefficients.
+
+    Returns:
+        The fitted pattern.
+
+    Raises:
+        DataError: If the row counts differ.
+    """
+    if predictors.shape[0] != stat.shape[1] or predictors.shape[1] != stat.shape[0]:
+        raise DataError(f"fit_monthly_pattern: stat {stat.shape} vs per-cell predictors {predictors.shape}")
+    gram = np.einsum("ncp,ncq->cpq", predictors, predictors)
+    penalty = np.eye(gram.shape[1]) * ridge
+    penalty[0, 0] = 0.0
+    rhs = np.einsum("ncp,cnm->cpm", predictors, stat)
+    coef = np.linalg.solve(gram + penalty[None], rhs)  # (cells, p, 12)
+    return MonthlyPattern(np.transpose(coef, (1, 0, 2)))
