@@ -37,7 +37,7 @@ from cxe.application.emulator import (  # noqa: E402
     fit_emulator,
 )
 from cxe.domain.analog import AnalogConfig  # noqa: E402
-from cxe.domain.driver import exp_filter, fit_driver  # noqa: E402
+from cxe.domain.driver import bracket_gmst, exp_filter, fit_driver  # noqa: E402
 from cxe.domain.metric import score_indices  # noqa: E402
 from cxe.domain.types import Array  # noqa: E402
 
@@ -96,6 +96,9 @@ def main() -> None:
     )
     ap.add_argument("--aer-tau", type=float, default=8.0)
     ap.add_argument("--hist-early", action="store_true", help="add historical 1850-1931 to the fit and the pool")
+    ap.add_argument(
+        "--bracket", action="store_true", help="forced GMST of SSPs by interpolating the two bracketing training SSPs"
+    )
     ap.add_argument("--tag", required=True)
     args = ap.parse_args()
     t0 = time.time()
@@ -116,10 +119,32 @@ def main() -> None:
     driver_names = list(SSP_STEMS) if args.driver_all else train_names
     driver = fit_driver(runs_for(driver_names), args.tau_fast, args.tau_slow)
 
+    def driver_pred(name: str) -> Array:
+        f = forcing[name]
+        out: Array = driver.predict(f.erf, f.so2, hist_f.erf, hist_f.so2)
+        return out
+
+    def bracketed(name: str, g: Array) -> Array:
+        """Bracket interpolation for the held-out SSP only; training SSPs keep the driver (so fits are unchanged)."""
+        if name != args.hold:
+            return g
+        others = sorted(train_names, key=lambda n: float(driver_pred(n)[-20:].mean()))
+        p_t = float(g[-20:].mean())
+        lows = [n for n in others if float(driver_pred(n)[-20:].mean()) <= p_t]
+        highs = [n for n in others if float(driver_pred(n)[-20:].mean()) > p_t]
+        if not lows or not highs:
+            return g
+        lo, hi = lows[-1], highs[0]
+        g_lo, g_hi = forcing[lo].gmst, forcing[hi].gmst
+        assert g_lo is not None and g_hi is not None
+        return bracket_gmst(g, driver_pred(lo), driver_pred(hi), g_lo, g_hi)
+
     def predictors(name: str) -> tuple[Array, Array]:
         f = forcing[name]
         hist = name != "historical"
         g = driver.predict(f.erf, f.so2, hist_f.erf if hist else None, hist_f.so2 if hist else None)
+        if args.bracket and hist:
+            g = bracketed(name, g)
         cols = [np.ones_like(g), g]
         if args.quad:
             cols.append((g - 287.0) ** 2)

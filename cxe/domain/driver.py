@@ -167,3 +167,55 @@ def fit_driver(
     y = np.concatenate([g for g, *_ in runs])
     coef, *_ = np.linalg.lstsq(x, y, rcond=None)
     return DriverModel(tau_fast, tau_slow, coef)
+
+
+def running_mean(series: Array, half: int) -> Array:
+    """Centred running mean whose window shrinks at the ends.
+
+    Args:
+        series: 1-D annual series.
+        half: Half-width of the window in years (window ``2 * half + 1``).
+
+    Returns:
+        The smoothed series, same length as ``series``.
+    """
+    n = series.size
+    out = np.empty(n)
+    for i in range(n):
+        out[i] = series[max(0, i - half) : i + half + 1].mean()
+    return out
+
+
+def bracket_gmst(
+    target_pred: Array,
+    low_pred: Array,
+    high_pred: Array,
+    low_gmst: Array,
+    high_gmst: Array,
+    half: int = 5,
+) -> Array:
+    """Forced GMST of a target scenario by interpolating between two bracketing training scenarios.
+
+    The driver's predictions set a per-year weight ``w = (p_target - p_low) / (p_high - p_low)``, clipped to [0, 1];
+    the estimate is the same weighted mix of the two scenarios' smoothed simulated GMST. The driver's own error,
+    which is shared by the three scenarios, cancels in ``w``.
+
+    Args:
+        target_pred: Driver prediction for the target scenario.
+        low_pred: Driver prediction for the cooler bracketing scenario.
+        high_pred: Driver prediction for the warmer bracketing scenario.
+        low_gmst: Simulated GMST of the cooler scenario.
+        high_gmst: Simulated GMST of the warmer scenario.
+        half: Half-width of the running mean applied to the simulated GMST.
+
+    Returns:
+        Estimated forced GMST per year (K).
+    """
+    denom = high_pred - low_pred
+    safe = np.where(np.abs(denom) > 1e-6, denom, 1.0)
+    w = np.where(np.abs(denom) > 1e-6, (target_pred - low_pred) / safe, 0.5)
+    w = np.clip(w, 0.0, 1.0)
+    lo = running_mean(low_gmst, half)
+    hi = running_mean(high_gmst, half)
+    out: Array = lo + w * (hi - lo)
+    return out
