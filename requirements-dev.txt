@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest
+ruff==0.14.0
+mypy==1.18.2
+pandas-stubs

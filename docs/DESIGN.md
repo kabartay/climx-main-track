@@ -1,0 +1,50 @@
+# Design log
+
+The experiment log: every decision and measured number, failures included. Rules in
+[COMPETITION.md](COMPETITION.md), data facts in [DATA.md](DATA.md), code layout in
+[ARCHITECTURE.md](ARCHITECTURE.md), work in `openspec/changes/`. Numbers are labelled MEASURED (on a named set),
+SUBSAMPLE, or ESTIMATED.
+
+## 1. Problem
+
+Produce daily temperature and precipitation fields for SSP2-4.5 (2015-2100) whose 15 annual extreme indices,
+computed with the official code, match NorESM2-MM's cell by cell over time. The metric scores each cell's 86-year
+series against its own temporal mean (nNSE), averaged within AR6 land regions, then over regions and indices.
+
+Field on 2026-12-08: 374 teams, 1st 0.12458, 2nd to 20th 0.11072 to 0.10683; public baseline notebook 0.03368.
+7 days and at most 7 submissions (one a day) to the deadline (2026-12-15 10:59 UTC).
+
+## 2. What the metric rewards (reasoning, to be measured)
+
+- The truth is one realization: forced change plus weather noise. No emulator can predict the noise, so the best
+  deterministic index map is E[index | forcing] per cell and year. Top scores near 0.11 suggest the forced part
+  explains little of the year-to-year variance in most cells and indices (ESTIMATED from the leaderboard, to be
+  measured on the training scenarios).
+- Indices are non-linear in the daily fields (thresholds, maxima, spell lengths): the index of a mean field is not
+  the mean index. Realizations with realistic day-to-day variability, averaged after computing indices, estimate
+  E[index] without that bias. The host allows exactly this (plain mean over realizations).
+- The forced signal has to be right in level and trend per cell: a climatology level error enters MSE directly.
+
+## 3. Plan
+
+| Step | OpenSpec change | Status |
+|---|---|---|
+| Layered codebase; official metric and index code wired in; scoring of any daily-field dataset; local validation by leaving one training scenario out (lite grid); submission writer and validator | `establish-pipeline` | not yet proposed |
+| Measure the ceiling: score of the "oracle forced mean" on a held-out scenario (indices of the truth smoothed in time are not submittable, but tell how much is predictable) | in `establish-pipeline` | |
+| First emulator: forced mean per cell and day of year from pattern scaling on global-mean temperature (or forcings), plus resampled weather anomalies from training years; mean of indices over N realizations | not yet proposed | |
+| Full resolution: run the chosen emulator on the native grid (Kaggle kernel on the community copy of the HF data, or a VM) | not yet proposed | |
+
+Validation (D1, proposed): train on historical + SSP1-2.6 + SSP5-8.5, validate on SSP3-7.0; and train on
+historical + SSP3-7.0 + SSP5-8.5, validate on SSP1-2.6. SSP2-4.5 lies between SSP1-2.6 and SSP3-7.0 in forcing, so
+the two folds bracket it. Lite grid first (fast); full-grid checks on the chosen candidates only.
+
+## 4. Decisions
+
+| ID | Date | Decision | Why | Evidence |
+|---|---|---|---|---|
+| D0 | 2026-12-08 | Repository set up like the other Kaggle entries (layers, OpenSpec, docs, gates); Apache-2.0 | Prize eligibility needs MIT or Apache-2.0 and a reproducible package | this commit |
+
+## 5. Submissions
+
+| # | Date | Candidate | Local validation | Public LB |
+|---|---|---|---|---|

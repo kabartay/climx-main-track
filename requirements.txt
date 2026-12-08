@@ -1,0 +1,14 @@
+# Runtime, pinned to the hosts' environment.yml where the official index code depends on it.
+numpy
+pandas
+xarray==2024.07.0
+netcdf4
+h5netcdf
+xclim==0.59.1
+pint==0.25.2
+cf-xarray
+pyarrow
+scipy
+dask
+bottleneck
+numba
