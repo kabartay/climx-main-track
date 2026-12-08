@@ -38,6 +38,7 @@ from cxe.application.emulator import (  # noqa: E402
 )
 from cxe.domain.analog import AnalogConfig  # noqa: E402
 from cxe.domain.driver import bracket_gmst, exp_filter, fit_driver  # noqa: E402
+from cxe.domain.errors import DataError  # noqa: E402
 from cxe.domain.metric import score_indices  # noqa: E402
 from cxe.domain.types import Array  # noqa: E402
 
@@ -136,7 +137,8 @@ def main() -> None:
             return g
         lo, hi = lows[-1], highs[0]
         g_lo, g_hi = forcing[lo].gmst, forcing[hi].gmst
-        assert g_lo is not None and g_hi is not None
+        if g_lo is None or g_hi is None:
+            raise DataError(f"bracket: no simulated GMST for {lo} or {hi}")
         return bracket_gmst(g, driver_pred(lo), driver_pred(hi), g_lo, g_hi)
 
     def predictors(name: str) -> tuple[Array, Array]:

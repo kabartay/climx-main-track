@@ -46,9 +46,7 @@ def main() -> None:
             sse = np.sum(r[:, ok] ** 2, axis=0)
             lshare = float(np.mean(n * mean[ok] ** 2 / sse))
             tshare = float(np.mean(slope[ok] ** 2 * st2 / sse))
-            print(
-                f"  {name:7s} {lev:8.2f} {tre:12.2f} {lshare:16.3f} {tshare:13.3f} {float(np.median(rho[ok])):6.2f}"
-            )
+            print(f"  {name:7s} {lev:8.2f} {tre:12.2f} {lshare:16.3f} {tshare:13.3f} {float(np.median(rho[ok])):6.2f}")
 
 
 if __name__ == "__main__":

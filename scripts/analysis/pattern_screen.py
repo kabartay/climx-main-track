@@ -27,13 +27,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from validate import HIST_START, HIST_STEM, SSP_STEMS, sample_cells  # noqa: E402
+
 from cxe.adapters.aerosol import regional_annual  # noqa: E402
 from cxe.adapters.land_store import LandStore  # noqa: E402
 from cxe.adapters.lite import load_driver_inputs  # noqa: E402
 from cxe.domain.driver import exp_filter, fit_driver  # noqa: E402
 from cxe.domain.pattern import fit_monthly_pattern, monthly_stat  # noqa: E402
 from cxe.domain.types import Array  # noqa: E402
-from validate import HIST_START, HIST_STEM, SSP_STEMS, sample_cells  # noqa: E402
 
 VARS = ("tas", "tasmax", "tasmin", "pr")
 
