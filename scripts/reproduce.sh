@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end reproduction of the packaged submission: environment, data, training, inference, submission file.
-# Usage: scripts/reproduce.sh [model tag, default s2] [parallel processes, default 3]
+# Usage: [THREADS=n] scripts/reproduce.sh [model tag, default s2] [parallel processes, default 3]
+# THREADS: numba threads per inference process (default: CPU cores / processes); results do not depend on it.
 # Needs: uv, git, curl, a Kaggle API token with the competition rules accepted, about 125 GB free disk during the
 # download (each 33 GB release file is deleted after its land cells are extracted; 57 GB stay).
 # See REPRODUCE.md for what each step does, runtimes and memory.
@@ -34,7 +35,7 @@ fi
 .venv/bin/python -W ignore scripts/train.py --tag "$tag"
 
 # 6. Inference in parallel parts (resumable), then assembly into submissions/<tag>.parquet.
-threads=$(( $(sysctl -n hw.ncpu 2>/dev/null || nproc) / procs ))
+threads=${THREADS:-$(( $(sysctl -n hw.ncpu 2>/dev/null || nproc) / procs ))}
 pids=()
 for ((k = 0; k < procs; k++)); do
   NUMBA_NUM_THREADS=$threads .venv/bin/python -W ignore scripts/predict.py --model "$tag" --part "$k/$procs" \

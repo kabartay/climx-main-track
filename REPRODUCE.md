@@ -19,7 +19,8 @@ Candidate so far: S2 (model `s2`, the defaults of `scripts/train.py`). Every sub
 scripts/reproduce.sh s2 3     # model tag, parallel inference processes
 ```
 
-It runs steps 1 to 6 below and ends with `submission ok: submissions/s2.parquet`.
+It runs steps 1 to 6 below and ends with `submission ok: submissions/s2.parquet`. Each inference process uses CPU
+cores / processes numba threads; set `THREADS=n` to override (results do not depend on it).
 
 ## Requirements
 
