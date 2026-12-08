@@ -16,7 +16,9 @@ Personal Kaggle entry (not Finkele work). Repository, docs and chat are in Engli
 - Final deadline 2026-12-15 10:59:59 UTC (Kaggle competition list). Entered (rules accepted).
 - Score: region-wise nNSE over 15 annual extreme indices on held-out SSP2-4.5, 2015-2100, full 192 x 288 grid
   (`refs/ClimX/rnNSE.py`). Higher is better; 0 = per-cell temporal mean.
-- Ask the owner before every submission and every Kaggle GPU kernel push. Final picks are the owner's.
+- Standing go (owner, 2026-12-08): Kaggle CPU kernels, local CPU runs and the daily submission. Stage a candidate
+  as `submissions/next.parquet` + `next.txt` and run `scripts/submit_at.sh <UTC time>`. Ask before every Kaggle GPU
+  kernel push. Final picks are the owner's.
 - Indices must come from predicted DAILY fields through the official code (`refs/ClimX/src/indices_xclim.py`).
   The only operation allowed on index maps is the plain unweighted mean over realizations, with the same draws for
   every index and cell. No smoothing, bias correction, medians, weights or per-index choice of generator on index
