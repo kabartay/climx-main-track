@@ -33,6 +33,7 @@ from cxe.application.emulator import (  # noqa: E402
     VARIABLES,
     EmulatorConfig,
     TrainingRun,
+    assemble_emulator,
     choose_member_templates,
     emulate_mean_indices,
     fit_emulator,
@@ -100,6 +101,11 @@ def main() -> None:
     ap.add_argument("--hist-early", action="store_true", help="add historical 1850-1931 to the fit and the pool")
     ap.add_argument(
         "--bracket", action="store_true", help="forced GMST of SSPs by interpolating the two bracketing training SSPs"
+    )
+    ap.add_argument(
+        "--oracle-fit",
+        action="store_true",
+        help="DIAGNOSTIC ONLY: fit the patterns with the held-out run too; it stays out of the template pool",
     )
     ap.add_argument("--tag", required=True)
     args = ap.parse_args()
@@ -216,8 +222,13 @@ def main() -> None:
     config = EmulatorConfig(
         AnalogConfig(args.members, args.scale, args.same_share, args.same_decay), not args.no_std, args.seed
     )
-    fitted = fit_emulator(runs, config)
     x_t, g_t = predictors(args.hold)
+    if args.oracle_fit:
+        held = TrainingRun(args.hold, 2015, load(SSP_STEMS[args.hold]), x_t, g_t, True)
+        both = fit_emulator([*runs, held], config)
+        fitted = assemble_emulator(runs, both.mean, both.log_std)
+    else:
+        fitted = fit_emulator(runs, config)
     n_days = store.daily(SSP_STEMS[args.hold], "tas").shape[1]
     templates = choose_member_templates(fitted, config, g_t, 2015)
     pred = emulate_mean_indices(
