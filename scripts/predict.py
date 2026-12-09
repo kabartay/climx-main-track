@@ -126,6 +126,7 @@ def main() -> None:
             TARGET_DAYS,
             make_engine(args.engine, runs[0].fields),
             fields_sink=sink if args.save_daily else None,
+            center=settings.center,
         )
         np.savez(path, **pred)
         print(f"cells {c0}-{c1} done at {time.time() - t0:.0f} s", flush=True)

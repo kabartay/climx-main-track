@@ -43,6 +43,7 @@ class Settings:
         seed: Seed of the template draws.
         chunk: Cells per chunk (the patterns are fitted per chunk; the result does not depend on it beyond float
             rounding, but the packaged run uses this value).
+        center: Finite-pool centering fraction (0 = none; OpenSpec change pool-centering).
     """
 
     members: int = 256
@@ -55,11 +56,15 @@ class Settings:
     tau_slow: float = 200.0
     seed: int = 0
     chunk: int = 1000
+    center: float = 0.0
 
     def emulator_config(self) -> EmulatorConfig:
         """Emulator settings."""
         return EmulatorConfig(
-            AnalogConfig(self.members, self.scale, self.same_share, self.same_decay), self.std_scaling, self.seed
+            AnalogConfig(self.members, self.scale, self.same_share, self.same_decay),
+            self.std_scaling,
+            self.seed,
+            self.center,
         )
 
     def to_dict(self) -> dict[str, object]:

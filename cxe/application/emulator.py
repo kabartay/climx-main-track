@@ -8,7 +8,12 @@ For a set of cells:
 3. Shift the template's daily values from its own forced statistics to the target's: temperatures by mean and
    standard-deviation rescaling of the anomaly, precipitation by the ratio of forced monthly means. Monthly
    statistics become daily by periodic interpolation between mid-months.
-4. Compute the 15 indices of each realization with an index engine and average them (plain mean).
+4. Optionally (``center`` > 0) remove part of the finite template pool's mean departure from the target's forced
+   statistics: per target year, variable, cell and month, the count-weighted mean monthly departure of the GMST-analog
+   members (same-calendar-year members excluded, they share the test run's early state on purpose), turned into a
+   daily curve with the same monthly means, scaled by ``center`` and removed from those members (subtracted for
+   temperatures, divided out for rain).
+5. Compute the 15 indices of each realization with an index engine and average them (plain mean).
 """
 
 from __future__ import annotations
@@ -20,7 +25,7 @@ from typing import Protocol
 import numpy as np
 
 from cxe.domain.analog import AnalogConfig, choose_templates
-from cxe.domain.calendar import DAYS_PER_YEAR, monthly_to_daily_weights
+from cxe.domain.calendar import DAYS_PER_YEAR, MONTH_LENGTHS, MONTH_STARTS, monthly_to_daily_weights
 from cxe.domain.errors import DataError
 from cxe.domain.pattern import MonthlyPattern, fit_monthly_pattern, monthly_stat
 from cxe.domain.types import Array
@@ -74,11 +79,14 @@ class EmulatorConfig:
         analog: Template choice.
         std_scaling: Rescale temperature anomalies by the forced change of the monthly standard deviation.
         seed: Seed of the template choice.
+        center: Fraction of the analog members' mean monthly departure from the forced statistics that is removed
+            (0 = none, the S2 behaviour).
     """
 
     analog: AnalogConfig
     std_scaling: bool = True
     seed: int = 0
+    center: float = 0.0
 
 
 @dataclass
@@ -109,6 +117,21 @@ class FittedEmulator:
             cached = monthly @ self._weights.T  # (cells, 365)
             self._cache[key] = cached
         return cached
+
+    def forced_daily(self, var: str, predictors: Array, n_days: int) -> Array:
+        """Forced daily level of one target year: the mean (temperatures) or the mean (rain) on the linear scale.
+
+        Args:
+            var: Variable name.
+            predictors: Predictor row of the target year.
+            n_days: Days to produce.
+
+        Returns:
+            Array (cells, n_days) float64.
+        """
+        level = self._daily(self.mean[var], predictors)[:, :n_days]
+        out: Array = np.exp(level) if var == "pr" else level
+        return out
 
     def target_year_fields(self, var: str, predictors: Array, pool_index: int, n_days: int) -> Array:
         """Daily values of one variable for one target year from one template year.
@@ -226,6 +249,96 @@ def choose_member_templates(
     return out
 
 
+def _monthly_means(daily: Array) -> Array:
+    """Monthly means of one (possibly short) year of daily values.
+
+    Args:
+        daily: Array (cells, n_days) with 0 < n_days <= 365; months without days get the last full month's value.
+
+    Returns:
+        Array (cells, 12) float64.
+    """
+    n_days = daily.shape[1]
+    out = np.empty((daily.shape[0], 12))
+    for m in range(12):
+        a = int(MONTH_STARTS[m])
+        b = min(n_days, a + int(MONTH_LENGTHS[m]))
+        out[:, m] = daily[:, a:b].mean(axis=1, dtype=np.float64) if b > a else out[:, m - 1]
+    return out
+
+
+def mean_preserving_daily_weights() -> Array:
+    """Weights from 12 monthly means to 365 daily values whose monthly means reproduce them exactly.
+
+    Periodic linear interpolation between mid-month nodes smooths a month-to-month varying input; the nodes are
+    solved so that each month's mean of the interpolated curve equals the given monthly mean.
+
+    Returns:
+        Array (365, 12): daily values = weights @ monthly means.
+    """
+    w = monthly_to_daily_weights()
+    avg = np.stack([w[MONTH_STARTS[m] : MONTH_STARTS[m] + MONTH_LENGTHS[m]].mean(axis=0) for m in range(12)])
+    out: Array = w @ np.linalg.inv(avg)
+    return out
+
+
+def analog_member_mask(fitted: FittedEmulator, templates: Array, start_year: int) -> Array:
+    """Which members of each target year are GMST analogs (not same-calendar-year members of a training SSP).
+
+    Args:
+        fitted: Fitted emulator (its pool).
+        templates: Array (years, members) of pool indices.
+        start_year: First target calendar year.
+
+    Returns:
+        bool array (years, members).
+    """
+    runs = fitted.runs
+    cal = np.array([runs[int(r)].start_year + int(y) for r, y in zip(fitted.pool_run, fitted.pool_year, strict=True)])
+    ssp = np.array([runs[int(r)].is_ssp for r in fitted.pool_run])
+    years = start_year + np.arange(templates.shape[0])
+    same: Array = ssp[templates] & (cal[templates] == years[:, None])
+    return ~same
+
+
+def pool_departures(
+    fitted: FittedEmulator, templates: Array, analog: Array, target_predictors: Array, n_days: int
+) -> dict[str, Array]:
+    """Count-weighted mean monthly departure of the analog members from the target's forced statistics.
+
+    The departure of one shifted template is the monthly mean of its daily values minus the monthly mean of the
+    forced daily level (temperatures), or the log of their ratio (rain).
+
+    Args:
+        fitted: Fitted emulator.
+        templates: Array (years, members) of pool indices.
+        analog: bool array (years, members) from ``analog_member_mask``.
+        target_predictors: Array (years, n_predictors).
+        n_days: Number of target days.
+
+    Returns:
+        Variable to array (years, cells, 12); zero for years without analog members.
+    """
+    n_years = templates.shape[0]
+    cells = next(iter(fitted.runs[0].fields.values())).shape[0]
+    out = {v: np.zeros((n_years, cells, 12)) for v in VARIABLES}
+    for i in range(n_years):
+        pool, counts = np.unique(templates[i][analog[i]], return_counts=True)
+        if pool.size == 0:
+            continue
+        d0 = i * DAYS_PER_YEAR
+        nd = min(n_days, d0 + DAYS_PER_YEAR) - d0
+        weights = counts / counts.sum()
+        for v in VARIABLES:
+            forced = _monthly_means(fitted.forced_daily(v, target_predictors[i], nd))
+            acc = np.zeros((cells, 12))
+            for j, w in zip(pool, weights, strict=True):
+                m = _monthly_means(fitted.target_year_fields(v, target_predictors[i], int(j), nd))
+                acc += w * (np.log(np.maximum(m, 1e-12) / np.maximum(forced, 1e-12)) if v == "pr" else m - forced)
+            out[v][i] = acc
+    return out
+
+
 def emulate_mean_indices(
     fitted: FittedEmulator,
     templates: Array,
@@ -235,6 +348,7 @@ def emulate_mean_indices(
     engine: IndexEngine,
     progress: Callable[[int], None] | None = None,
     fields_sink: Callable[[int, dict[str, Array]], None] | None = None,
+    center: float = 0.0,
 ) -> dict[str, Array]:
     """Mean over realizations of the indices of the emulated target scenario.
 
@@ -248,6 +362,7 @@ def emulate_mean_indices(
         progress: Called with the member number after each member.
         fields_sink: Called with the member number (from 0) and its daily fields (variable to (cells, days)) before
             its indices are computed, e.g. to save them.
+        center: Fraction of the analog members' mean monthly departure that is removed (``pool_departures``).
 
     Returns:
         Index name to array (years, cells), the plain mean over members.
@@ -259,6 +374,12 @@ def emulate_mean_indices(
     if n_years != target_predictors.shape[0]:
         raise DataError(f"emulate_mean_indices: {n_years} template rows for {target_predictors.shape[0]} target years")
     cells = next(iter(fitted.runs[0].fields.values())).shape[0]
+    analog = analog_member_mask(fitted, templates, start_year)
+    shift: dict[str, Array] = {}
+    if center:
+        dep = pool_departures(fitted, templates, analog, target_predictors, n_days)
+        weights = mean_preserving_daily_weights()
+        shift = {v: (center * np.einsum("ycm,dm->ycd", d, weights)).astype(np.float32) for v, d in dep.items()}
     total: dict[str, Array] = {}
     for k in range(members):
         fields = {v: np.empty((cells, n_days), dtype=np.float32) for v in VARIABLES}
@@ -266,7 +387,11 @@ def emulate_mean_indices(
             d0 = i * DAYS_PER_YEAR
             d1 = min(n_days, d0 + DAYS_PER_YEAR)
             for v in VARIABLES:
-                fields[v][:, d0:d1] = fitted.target_year_fields(v, target_predictors[i], int(templates[i, k]), d1 - d0)
+                f = fitted.target_year_fields(v, target_predictors[i], int(templates[i, k]), d1 - d0)
+                if shift and analog[i, k]:
+                    s_i = shift[v][i, :, : d1 - d0]
+                    f = (f * np.exp(-s_i) if v == "pr" else f - s_i).astype(np.float32)
+                fields[v][:, d0:d1] = f
         if fields_sink is not None:
             fields_sink(k, fields)
         idx = engine.compute(fields, start_year)

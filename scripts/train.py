@@ -62,9 +62,20 @@ def parse_settings(argv: list[str] | None = None) -> tuple[str, Settings]:
     ap.add_argument("--tau-slow", type=float, default=d.tau_slow)
     ap.add_argument("--seed", type=int, default=d.seed)
     ap.add_argument("--chunk", type=int, default=d.chunk)
+    ap.add_argument("--center", type=float, default=d.center, help="finite-pool centering fraction")
     a = ap.parse_args(argv)
     settings = Settings(
-        a.members, a.scale, a.same_share, a.same_decay, not a.no_std, a.so2, a.tau_fast, a.tau_slow, a.seed, a.chunk
+        a.members,
+        a.scale,
+        a.same_share,
+        a.same_decay,
+        not a.no_std,
+        a.so2,
+        a.tau_fast,
+        a.tau_slow,
+        a.seed,
+        a.chunk,
+        a.center,
     )
     return a.tag, settings
 

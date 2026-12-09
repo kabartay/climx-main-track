@@ -107,6 +107,7 @@ def main() -> None:
         action="store_true",
         help="DIAGNOSTIC ONLY: fit the patterns with the held-out run too; it stays out of the template pool",
     )
+    ap.add_argument("--center", type=float, default=0.0, help="finite-pool centering fraction (0 = S2)")
     ap.add_argument("--tag", required=True)
     args = ap.parse_args()
     t0 = time.time()
@@ -220,7 +221,10 @@ def main() -> None:
     print(f"truth ready {time.time() - t0:.0f} s", flush=True)
 
     config = EmulatorConfig(
-        AnalogConfig(args.members, args.scale, args.same_share, args.same_decay), not args.no_std, args.seed
+        AnalogConfig(args.members, args.scale, args.same_share, args.same_decay),
+        not args.no_std,
+        args.seed,
+        args.center,
     )
     x_t, g_t = predictors(args.hold)
     if args.oracle_fit:
@@ -239,6 +243,7 @@ def main() -> None:
         n_days,
         engine,
         lambda k: print(f"member {k} {time.time() - t0:.0f} s", flush=True),
+        center=config.center,
     )
     scores = score_indices(truth, pred, regions, lat_deg)
     out = {"args": vars(args), "cells": len(cells), "seconds": round(time.time() - t0), "scores": scores}
