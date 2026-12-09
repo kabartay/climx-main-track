@@ -8,9 +8,9 @@ Licence: Apache-2.0 ([LICENSE](LICENSE)).
 
 | Kaggle submission | File | Model | Public score |
 |---|---|---|---|
-| to be set at the deadline (2026-12-15) | `submissions/<tag>.parquet` | `models/<tag>/` | |
+| 59572550 (S2, picked by the owner 2026-12-09) | `submissions/s2_m256_sc06.parquet` | `models/s2/` | 0.09714 |
 
-Candidate so far: S2 (model `s2`, the defaults of `scripts/train.py`). Every submission and its score is in
+S2 is the only final; model `s2` is the defaults of `scripts/train.py`. Every submission and its score is in
 [docs/DESIGN.md](docs/DESIGN.md) section 5.
 
 ## One command
