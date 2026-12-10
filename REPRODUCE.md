@@ -9,8 +9,11 @@ Licence: Apache-2.0 ([LICENSE](LICENSE)).
 | Kaggle submission | File | Model | Public score |
 |---|---|---|---|
 | 59572550 (S2, picked by the owner 2026-12-09) | `submissions/s2_m256_sc06.parquet` | `models/s2/` | 0.09714 |
+| 59670461 (S3, second final, owner 2026-12-10) | `submissions/s3.parquet` | `models/s3/` | 0.09765 |
 
-S2 is the only final; model `s2` is the defaults of `scripts/train.py`. Every submission and its score is in
+Model `s2` is the defaults of `scripts/train.py`; `s3` is `scripts/train.py --tag s3 --members 512 --tau-fast 5 --seed 1`
+(D14 in `docs/DESIGN.md`). S3's inference ran on a 64-vCPU Linux instance (14 parts x 4 threads, 31 min); the Mac
+needs about twice S2's time at 512 members. Every submission and its score is in
 [docs/DESIGN.md](docs/DESIGN.md) section 5.
 
 ## One command

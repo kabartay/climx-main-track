@@ -103,7 +103,8 @@ def main() -> None:
         if not (
             np.array_equal(fitted.pool_run, model.pool_run)
             and np.array_equal(fitted.pool_year, model.pool_year)
-            and np.array_equal(fitted.pool_gmst(), model.pool_gmst)
+            # Float rounding differs across platforms (5.7e-14 K, Mac-trained model on Linux); the draws are loaded.
+            and np.allclose(fitted.pool_gmst(), model.pool_gmst, rtol=0.0, atol=1e-9)
         ):
             raise DataError(f"predict: template pool of cells {c0}-{c1} differs from the one saved in the model")
         cell_index = flat[c0:c1]
