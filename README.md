@@ -11,7 +11,8 @@ scenario (2015-2100, 192 x 288 grid) well enough that 15 annual extreme indices 
 CSDI, GSL, Rx5day, CDD, CWD, R95p, R10mm, SDII), computed with the hosts' official code, match the model's cell by
 cell over time. Score: region-wise nNSE over AR6 land regions. Final deadline: 2026-12-15.
 
-> **Status (2026-12-08).** Analog emulator; leave-one-SSP-out mean 0.1386. Submissions and decisions in
+> **Status (2026-12-15, closed).** Analog emulator; final private score 0.09765 (S3), rank 212 of 475 teams;
+> leave-one-SSP-out mean 0.1386. Submissions and decisions in
 > [docs/DESIGN.md](docs/DESIGN.md). Reproduction (environment, data, training, inference, runtimes):
 > [REPRODUCE.md](REPRODUCE.md).
 

@@ -84,11 +84,15 @@ the two folds bracket it. Lite grid first (fast); full-grid checks on the chosen
 |---|---|---|---|---|
 | S1 | 2026-12-08 | Hosts' climatology example (`sample_submission.parquet`), submission 59541363 | none | -0.56537 |
 | S2 | 2026-12-09, submission 59572550 | Analog emulator D7: 256 members, scale 0.6 K, same-year share 0.6 / decay 1.5 y, std scaling, tau 8/200 y; `scripts/predict.py --members 256 --scale 0.6 --chunk 1000 --tag s2_m256_sc06` (3 parts, ~2,600 s each; pre-package command at a4f5f5e, packaged equivalent `scripts/train.py --tag s2` + `scripts/predict.py --model s2`, chunks identical) | 0.1386 (126 0.0149 / 370 0.1817 / 585 0.2191) | 0.09714 |
-| S3 | 2026-12-10, submission 59670461 | Second final (D14): S2 with 512 members, fast driver timescale 5 y, seed 1; `scripts/train.py --tag s3 --members 512 --tau-fast 5 --seed 1` (Mac, 2026-12-10), `scripts/predict.py --model s3` in 14 parts x 4 threads on a Brev n2d-standard-64 (data from Hugging Face on the instance; 31 min; owner go, cap USD 50, about USD 4.5); the pool check in `predict.py` now allows 1e-9 K of cross-platform rounding (5.7e-14 K measured) | 0.1367 (126 0.0089 / 370 0.1818 / 585 0.2194); proxy 0.1121 | 0.09765 (rank 169/408 on 2026-12-10) |
+| S3 | 2026-12-10, submission 59670461 | Second final (D14): S2 with 512 members, fast driver timescale 5 y, seed 1; `scripts/train.py --tag s3 --members 512 --tau-fast 5 --seed 1` (Mac, 2026-12-10), `scripts/predict.py --model s3` in 14 parts x 4 threads on a Brev n2d-standard-64 (data from Hugging Face on the instance; 31 min; owner go, cap USD 50, about USD 4.5); the pool check in `predict.py` now allows 1e-9 K of cross-platform rounding (5.7e-14 K measured) | 0.1367 (126 0.0089 / 370 0.1818 / 585 0.2194); proxy 0.1121 | 0.09765 (rank 169/408 on 2026-12-10); private 0.09765 |
 
 The hosts' published score of their climatology model on SSP2-4.5 is -0.565348 (`refs/ClimX/results_full/climatology_results.md`),
 equal to S1's public score to four decimals: the public leaderboard appears to be scored on (nearly) all of the test
 data, so public scores are close to final ones.
+
+Final (2026-12-15, after the deadline): private scores equal public scores for S1, S2 and S3. Best final S3
+0.09765, rank 212 of 475 teams (1st 0.12458, 30th 0.10683). The signal-limited score of about 0.102 on SSP2-4.5
+(D11) stayed below the top-30 score.
 
 S2 on the public leaderboard (2026-12-09 00:07 UTC): 0.09714, rank 163 of 383 teams. Scores at other ranks at that
 time: 1st 0.12458, 6th 0.10809, 30th 0.10604, 100th 0.10173. The public score is 0.041 below the leave-one-SSP-out

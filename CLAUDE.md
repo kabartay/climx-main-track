@@ -78,3 +78,5 @@ Personal Kaggle entry (not Finkele work). Repository, docs and chat are in Engli
   emulated daily fields are never published. Licence Apache-2.0 (the rules
   require MIT or Apache-2.0 for prize eligibility). Before it goes public or is shared with the host, check that
   nothing derived from the competition data is tracked.
+- Closed 2026-12-15: final 0.09765 (S3), rank 212 of 475. Owner 2026-12-15: repo made public regardless of the
+  top-30 rule; local folder deleted, GitHub is the only copy (data re-downloadable per REPRODUCE.md).

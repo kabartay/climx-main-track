@@ -6,10 +6,13 @@ Licence: Apache-2.0 ([LICENSE](LICENSE)).
 
 ## Selected final submission
 
-| Kaggle submission | File | Model | Public score |
-|---|---|---|---|
-| 59572550 (S2, picked by the owner 2026-12-09) | `submissions/s2_m256_sc06.parquet` | `models/s2/` | 0.09714 |
-| 59670461 (S3, second final, owner 2026-12-10) | `submissions/s3.parquet` | `models/s3/` | 0.09765 |
+| Kaggle submission | File | Model | Public score | Private score |
+|---|---|---|---|---|
+| 59572550 (S2, picked by the owner 2026-12-09) | `submissions/s2_m256_sc06.parquet` | `models/s2/` | 0.09714 | 0.09714 |
+| 59670461 (S3, second final, owner 2026-12-10) | `submissions/s3.parquet` | `models/s3/` | 0.09765 | 0.09765 |
+
+Final result (2026-12-15, after the deadline): 0.09765 (S3), rank 212 of 475 teams on the leaderboard shown after
+the close. Private and public scores are identical for every submission.
 
 Model `s2` is the defaults of `scripts/train.py`; `s3` is `scripts/train.py --tag s3 --members 512 --tau-fast 5 --seed 1`
 (D14 in `docs/DESIGN.md`). S3's inference ran on a 64-vCPU Linux instance (14 parts x 4 threads, 31 min); the Mac
@@ -83,7 +86,9 @@ monthly pattern coefficients) and `templates.npz` (the template draws and the po
 in git because they are derived from the competition data; they are attached to the release
 [`package-s2`](https://github.com/kabartay/climx-main-track/releases/tag/package-s2) as `models-s2.tar.gz`
 (35.7 MB, sha256 `6d0831493a8e84a081ca8dd87ed580a17cba1178f04e5c097b840051cc08587d`; unpack with
-`tar -C models -xzf models-s2.tar.gz`). Step 5 regenerates them in
+`tar -C models -xzf models-s2.tar.gz`). Model `s3` is attached to
+[`package-s3`](https://github.com/kabartay/climx-main-track/releases/tag/package-s3) as `models-s3.tar.gz`
+(35.8 MB, sha256 `39a78d15487caf7293d24f4e0e941e1a69a672004e08e40fb8b1529b55dc901d`). Step 5 regenerates them in
 about 4 minutes. Inference also needs the training daily fields (step 4), because the emulator resamples their
 weather (see Method).
 
